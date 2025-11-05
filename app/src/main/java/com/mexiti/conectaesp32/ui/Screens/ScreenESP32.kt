@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,15 +46,15 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.mexiti.conectaesp32.reporistorio.ConnectionState
+import com.mexiti.conectaesp32.repositorio.ConnectionState
 import com.mexiti.conectaesp32.viewmodel.BluetoothViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun  BluetoothEsp32Screen(
-    bluetoothVM: BluetoothViewModel = viewModel(),
     modifier: Modifier = Modifier,
+    bluetoothVM: BluetoothViewModel = viewModel(),
     preSelectedAddress: TextFieldValue = TextFieldValue("XX:XX:XX:XX:XX:XX")
     ){
     val context = LocalContext.current
@@ -117,18 +118,18 @@ fun  BluetoothEsp32Screen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("ESP32 Bluetooth MVVM") }
+                title = { Text("ESP32 Bluetooth MVVM LEDS") }
             )
         }
     )
     { paddingValues ->
         Column(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp),
+                .padding(5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
 
         ) {
             Text( bluetoothVM.adapterState,
@@ -163,17 +164,20 @@ fun  BluetoothEsp32Screen(
                         }
                     },
                     enabled = connectionState !is ConnectionState.Connecting &&
-                            connectionState !is ConnectionState.Connected
+                            connectionState !is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF80CBC4))
                 ) {
                     Text("Conectar")
                 }
                 Button(
                     onClick = { bluetoothVM.disconnect() },
                     enabled = connectionState is ConnectionState.Connecting ||
-                    connectionState is ConnectionState.Connected
-
+                    connectionState is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFEF5350))
                 ) {
-                    Text("Desconectar")
+                    Text("Desconectar X")
                 }
             }
             when(val state = connectionState){
@@ -184,24 +188,78 @@ fun  BluetoothEsp32Screen(
                 is ConnectionState.Disconnected -> Text("Estado: Desconectado")
             }
 
-            OutlinedTextField(
-                value = messageToSendInput,
-                onValueChange = { messageToSendInput = it },
-                label = { Text("Mensaje a enviar") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = connectionState is ConnectionState.Connected
+            Spacer(modifier = Modifier.height(5.dp))
+
+            Text(
+                text = "Encendido de LEDs",
+                style = MaterialTheme.typography.titleMedium
             )
-            Button(
-                onClick = {
-                    bluetoothVM.sendMessage(messageToSendInput.text)
-                    messageToSendInput = TextFieldValue("")
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = connectionState is ConnectionState.Connected && messageToSendInput.text.isNotBlank()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Enviar")
+                // Botón ROJO ('1')
+                Button(
+                    onClick = { bluetoothVM.onLedEncenderClick("1") },
+                    enabled = connectionState is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Red,contentColor = Color.White)
+                ) { Text("Rojo") }
+
+                // Botón AZUL ('2')
+                Button(
+                    onClick = { bluetoothVM.onLedEncenderClick("2") },
+                    enabled = connectionState is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Blue, contentColor = Color.White)
+                ) { Text("Azul") }
+
+                // Botón VERDE ('3')
+                Button(
+                    onClick = { bluetoothVM.onLedEncenderClick("3") },
+                    enabled = connectionState is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Green,contentColor = Color.White)
+                ) { Text("Verde") }
+
+                // Botón AMARILLO ('4')
+                Button(
+                    onClick = { bluetoothVM.onLedEncenderClick("4") },
+                    enabled = connectionState is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Yellow,contentColor = Color.White)
+                ) { Text("Amarillo") }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Button(
+                    onClick = { bluetoothVM.onLedEncenderClick("5") },
+                    enabled = connectionState is ConnectionState.Connected,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.Gray, contentColor = Color.White
+                    )
+                ) { Text("Secuencia") }
+
+                Button(
+                    onClick = { bluetoothVM.onApagarTodoClick() },
+                    enabled = connectionState is ConnectionState.Connected,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp)
+                ) {
+                    Text("APAGAR") }
+
+            }
+
+            Button(
+                onClick = { bluetoothVM.onLedEncenderClick("r") },
+                enabled = connectionState is ConnectionState.Connected,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            ) {
+                Text("Obtener Resistencia") }
+
+            Spacer(modifier = Modifier.height(5.dp))
             Text("Log de Comunicación:", style = MaterialTheme.typography.titleMedium)
             LazyColumn(
                 state = listState,

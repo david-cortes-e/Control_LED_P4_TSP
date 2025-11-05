@@ -1,4 +1,4 @@
-package com.mexiti.conectaesp32.reporistorio
+package com.mexiti.conectaesp32.repositorio
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
@@ -25,6 +25,8 @@ import java.util.UUID
 
 private val BT_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 private const val TAG = "BluetoothRepository"
+
+private var resistanceBuffer = StringBuilder()
 
 // Define estados y eventos para comunicar al ViewModel
 sealed class ConnectionState {
@@ -62,7 +64,7 @@ class BluetoothRepository(private val context:Context){
         val device: BluetoothDevice? = try {
             bluetoothAdapter.getRemoteDevice(deviceAddress)
         }catch (e:IllegalArgumentException){
-            _connectionState.value = ConnectionState.Error("Dirección MAC inválida")
+            _connectionState.value = ConnectionState.Error("Dirección MAC inválida " + e.message )
             null
         }
 
@@ -79,13 +81,10 @@ class BluetoothRepository(private val context:Context){
         scope.launch(Dispatchers.IO) {
             try {
                 closeConnectionInternally() // Asegura cerrar conexión previa
-
                 bluetoothSocket = device.createRfcommSocketToServiceRecord(BT_UUID)
                 bluetoothSocket?.connect() // Bloquear nueva conexión
-
                 outputStream = bluetoothSocket?.outputStream
                 inputStream = bluetoothSocket?.inputStream
-
                 _connectionState.value = ConnectionState.Connected(deviceName)
                 startReceivingData(this) // 'this' es el CoroutineScope del launch
             }catch (e: IOException){
@@ -102,53 +101,61 @@ class BluetoothRepository(private val context:Context){
     private fun startReceivingData(coroutineScope: CoroutineScope) {
         jobLectura?.cancel()
         jobLectura = coroutineScope.launch(Dispatchers.IO) {
-            val buffer = ByteArray(1024)
+            resistanceBuffer = StringBuilder()
+            val buffer = ByteArray(64)
             var bytes: Int
+            try {
 
-            while (
-                isActive &&
-                bluetoothSocket?.isConnected == true
-                &&
-                inputStream != null
-            ){
-                try {
-                    bytes = inputStream!!.read(buffer) //Bloquear nueva lectura
+                while (
+                    isActive &&
+                    bluetoothSocket?.isConnected == true
+                    &&
+                    inputStream != null
+                ) {
+                    try {
+                        bytes = inputStream!!.read(buffer)
+                        if (bytes > 0) {
+                            val incomingMessage = String(buffer, 0, bytes)
+                            resistanceBuffer.append(incomingMessage)
+                            val fullString = resistanceBuffer.toString()
 
-                    if( bytes > 0){
-                        val incommingMessage = String(buffer,0,bytes)
-                        if(incommingMessage.isNotEmpty()){
-                            _receivedData.emit(incommingMessage) //Transmitir por SharedFlow
-                            Log.d(TAG,"Recibido $incommingMessage")
+                            if (fullString.contains("KOhms", ignoreCase = true)) {
+
+                                val cleanedMessage = fullString.trim()
+                                _receivedData.emit(cleanedMessage)
+                                Log.d(TAG, "Mensaje completo recibido: $cleanedMessage")
+
+                                resistanceBuffer = StringBuilder()
+
+                            } else if (fullString.length > 50) {
+                                Log.e(TAG, "Buffer de resistencia demasiado grande, limpiando.")
+                                resistanceBuffer = StringBuilder()
+                            }
+
+                        } else {
+                            Log.d(TAG, "Stream cerrado por el dispositivo remoto o EOF")
+                            _connectionState.value = ConnectionState.Disconnected
+                            closeConnectionInternally()
+                            break
                         }
-                    }else{
-                        //EOF o desconexión del otro lado
-                        Log.d(TAG,"Stream cerrado por el dispositivo remoto o EOF")
-                        _connectionState.value = ConnectionState.Disconnected
-                        closeConnectionInternally()
+
+                    } catch (e: IOException) {
+                        if (isActive) {
+                            Log.e(TAG, "Error al leer datos: ${e.message}")
+                            _connectionState.value = ConnectionState.Disconnected
+                        }
                         break
                     }
-
-                }catch (e: IOException){
-                    if(isActive){
-                        Log.e(TAG,"Error al leer datos: ${e.message}")
-                        _connectionState.value = ConnectionState.Disconnected
-                    }
-                    break
                 }
-                if(isActive
-                    &&
-                    _connectionState.value !is ConnectionState.Error
-                    &&
-                    _connectionState.value !is ConnectionState.Disconnected
-
-                    ){
-                    // Si el bucle termina y no fue por un error explícito o desconexión, asumir desconexión.
+            } finally {
+                if (isActive && _connectionState.value is ConnectionState.Connected) {
+                    Log.d(TAG, "Bucle de lectura terminado - desconectando")
                     _connectionState.value = ConnectionState.Disconnected
                 }
-                closeConnectionInternally() // Asegurar limpieza si el bucle termina
+                closeConnectionInternally()
             }
-
         }
+
     }
 
     fun sendData(data: String, coroutineScope: CoroutineScope){
@@ -175,6 +182,7 @@ class BluetoothRepository(private val context:Context){
         }
     }
 
+
     fun getAdapterState():String{
         return when{
             bluetoothAdapter == null -> "No soporta Bluetooth"
@@ -182,7 +190,6 @@ class BluetoothRepository(private val context:Context){
             else -> "Bluetooth activado"
         }
     }
-
     private fun closeConnectionInternally() {
         jobLectura?.cancel()
         jobLectura = null
